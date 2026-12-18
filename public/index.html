@@ -4,7 +4,6 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Chronos - Temps Restant</title>
     <style>
         .circle {
@@ -101,34 +100,34 @@
 
 <body>
     <h2 style="text-align:center;">Chronomètres avec Temps Restant</h2>
+
     <div class="chrono-container" id="chronoContainer"></div>
+
+    <div style="text-align:center; margin-bottom: 20px;">
+        <input type="password" id="resetPassword" placeholder="Mot de passe">
+        <button onclick="resetAll()">Réinitialiser tous les chronos</button>
+    </div>
 
     <script src="/socket.io/socket.io.js"></script>
     <script>
         const socket = io();
-
-        const prenoms = [
-            "Florian", "Jules", "Amaury", "Lenaelle", "Antoine",
-            "Quentin", "Emma", "Jay", "Meline"
-        ];
+        const prenoms = ["Florian", "Jules", "Amaury", "Lenaelle", "Antoine", "Quentin", "Emma", "Jay", "Meline"];
         const container = document.getElementById('chronoContainer');
+        const timerMaxValues = {};
 
         prenoms.forEach((prenom, i) => {
             const index = i + 1;
             container.innerHTML += `
-    <div class="chrono" id="chrono${index}">
-        <div>${prenom}</div>
-        <div class="circle" id="circle${index}">
-            <div class="time" id="time${index}">00:00</div>
-        </div>
-        <div class="adds" id="adds${index}">Ajouts : 0</div>
-        <button onclick="startChrono('timer${index}')">+45min</button>
-        <button id="undo${index}" style="display: none;" onclick="undoChrono('timer${index}')">Annuler</button>
-    </div>
-  `;
+        <div class="chrono" id="chrono${index}">
+            <div>${prenom}</div>
+            <div class="circle" id="circle${index}">
+                <div class="time" id="time${index}">00:00</div>
+            </div>
+            <div class="adds" id="adds${index}">Ajouts : 0</div>
+            <button onclick="startChrono('timer${index}')">+45min</button>
+            <button id="undo${index}" style="display: none;" onclick="undoChrono('timer${index}')">Annuler</button>
+        </div>`;
         });
-
-        const timerMaxValues = {}; // stocke la valeur max temporaire
 
         function startChrono(timerId) {
             fetch(`/start/${timerId}`);
@@ -136,9 +135,7 @@
             const undoBtn = document.getElementById(`undo${index}`);
             if (undoBtn) {
                 undoBtn.style.display = 'inline-block';
-                setTimeout(() => {
-                    undoBtn.style.display = 'none';
-                }, 5000);
+                setTimeout(() => undoBtn.style.display = 'none', 5000);
             }
         }
 
@@ -150,39 +147,44 @@
             });
         }
 
-        // Affichage formaté (mm:ss)
+        function resetAll() {
+            const password = document.getElementById('resetPassword').value;
+            fetch(`/reset?password=${encodeURIComponent(password)}`)
+                .then(res => res.json())
+                .then(data => alert(data.message));
+        }
+
         function formatTime(seconds) {
             const m = Math.floor(seconds / 60);
             const s = seconds % 60;
             return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
         }
 
-        socket.on('timeUpdate', ({ timerId, timeRemaining, addCount }) => {
+        socket.on('timeUpdate', ({ timerId, timeRemaining, addCount, reset }) => {
+            if (timerId === 'all' && reset) {
+                prenoms.forEach((_, i) => {
+                    const index = i + 1;
+                    document.getElementById(`time${index}`).textContent = '00:00';
+                    document.getElementById(`adds${index}`).textContent = 'Ajouts : 0';
+                    document.getElementById(`circle${index}`).style.background = 'conic-gradient(red 0deg, transparent 0deg)';
+                    timerMaxValues[`timer${index}`] = 0;
+                });
+                return;
+            }
+
             const index = timerId.replace('timer', '');
+            document.getElementById(`time${index}`).textContent = formatTime(timeRemaining);
+            document.getElementById(`adds${index}`).textContent = `Ajouts : ${addCount} 💊`;
 
-            // MAJ valeurs HTML
-            const timeEl = document.getElementById(`time${index}`);
-            const addsEl = document.getElementById(`adds${index}`);
-            const circle = document.getElementById(`circle${index}`);
-
-            if (timeEl) timeEl.textContent = formatTime(timeRemaining);
-            if (addsEl) addsEl.textContent = `Ajouts : ${addCount}`;
-
-            // Mise à jour du max pour garder une base de calcul
             if (!timerMaxValues[timerId] || timeRemaining > timerMaxValues[timerId]) {
                 timerMaxValues[timerId] = timeRemaining;
             }
 
-            // Calcul du pourcentage
             const max = timerMaxValues[timerId];
             const percentage = max === 0 ? 0 : (timeRemaining / max) * 100;
             const degrees = (percentage / 100) * 360;
-
-            if (circle) {
-                circle.style.background = `conic-gradient(red ${degrees}deg, transparent ${degrees}deg)`;
-            }
+            document.getElementById(`circle${index}`).style.background = `conic-gradient(red ${degrees}deg, transparent ${degrees}deg)`;
         });
-
     </script>
 </body>
 
